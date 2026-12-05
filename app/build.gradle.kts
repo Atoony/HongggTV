@@ -24,8 +24,8 @@ android {
         applicationId = "com.hgtv.app"
         minSdk = 21
         targetSdk = 34
-        versionCode = 5
-        versionName = "0.0.5"
+        versionCode = 6
+        versionName = "0.0.6"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -104,11 +104,12 @@ dependencies {
     implementation("io.coil-kt:coil-compose:2.6.0")
 
     // 数据源层（ADR 0001 换芯）：一切红果数据经此 SDK。
-    // 本地 AAR = 上游 v0.4.1（cac5dbc）+ PR #25（beilunyang/openhongguo#25，播放请求
-    // 保留 x-medusa）：2026-11-23 起服务端要求播放请求必须带 x-medusa，不带回 200+空
-    // body；上游 main 与 0.4.1 都还是删除该头的旧观察，PR 未合并，故本地重编（gomobile
-    // 流程同 6f5c7a7 过渡 AAR）。Maven 发含 PR 的新版后切回坐标依赖并删除本 AAR。
-    implementation(files("libs/openhongguo-0.4.1-medusa.aar"))
+    // 本地 AAR = 上游 v0.4.1（cac5dbc）+ PR #25（播放请求保留 x-medusa）+ 上游 issue #27
+    // 修复（x-medusa/x-gorgon 设备风险位 medusaDeviceFlags 清零）：2026-12-03 起服务端
+    // 开始拒绝该风险位，匿名响应返回空、取不到播放模型；上游 main 无修复，民间实证方案
+    // 见 issue #27 评论（参照 lvguo-core 同类修复），故本地重编（gomobile 流程同 6f5c7a7）。
+    // Maven 发含修复的新版后切回坐标依赖并删除本 AAR。
+    implementation(files("libs/openhongguo-0.4.1-medusa2.aar"))
 
     debugImplementation("androidx.compose.ui:ui-tooling")
 
