@@ -56,6 +56,21 @@
 - **解法（双保险）**：`git update-index --chmod=+x gradlew` 治本（100644→100755），同时 workflow 构建步骤前加 `chmod +x gradlew` 防御未来 Windows 提交再丢位。
 - **教训**：Windows 主机的仓库给跨平台仓库提交可执行脚本时，提交后务必 `git ls-files -s <file>` 核对模式。
 
+## 10. 2026-12-05 二次故障：x-medusa 设备风险位被拒（v0.0.6，issue #27）
+
+- **现象**：v0.0.5 播放再次全挂，形态同 issue #27「anonymous response was empty」。上游 main 停在 v0.4.1（11-24 后零提交）、8 个开放 PR 均无此修复（PR #23 是 11-23 故障的另一条路线，不适用）。
+- **根因**：服务端 12-03 起开始校验 x-medusa 消息字段 10 的设备风险位（`0x04,0x05`，前两字节同 x-gorgon 字节 4/5），非零即拒。
+- **解法**：`medusaDeviceFlags` 清零（issue #27 评论，参照 lvguo-core 同类修复），两处测试断言同步改 `0000`。修复落 `openhongguo-0.4.1-medusa2.aar`（v0.4.1+PR#25+清零），commit 42e19d1。
+- **另一条民间修法**（楼主：播放签名 `requestMedusaEnv`→`processMedusaEnv` 回退进程形态）会推翻 #25 的一半，未采用。
+
+## 11. 本次构建/验证过程坑
+
+- **javac shim 的 PATH 顺序**：shim 目录必须排在 JDK bin **前面**，否则 `javac.exe` 先命中、GBK 编码 29 错复发（v0.0.5 时记录过 shim，但没记录顺序）。
+- **gradle 探针命令的 `#`**：`-P...class=...Test#方法名` 不整体加引号时被解析截断，gradle 默认跑 `:help` 假成功（BUILD SUCCESSFUL 但零测试）。
+- **connectedDebugAndroidTest 跑完自动卸载 app**（AGP 默认行为）：随后的 app 级实放会报 `Activity class does not exist`，须重新 installDebug。
+- **真机 DHCP 换 IP**：192.168.5.5 → 192.168.5.6，`TV_SERIAL=192.168.5.6:5555 ./scripts/tv-install.sh` 覆盖即可（脚本已预留该入口）。
+- **真机 logcat 里无关应用的 onPlayerError**：电视上其他应用（本例 BLBL 弹幕播放器，运行 52 天）也会打 Player 错误日志，判定播放故障必须 `--pid=<app进程>` 过滤或先 `ps -A | grep hgtv` 拿准 pid。
+
 ## CI 发布管线（本次落成）
 
 - `.github/workflows/release.yml`：`push tag v*` → 自动构建正式签名 APK → 建Release 传产物；`workflow_dispatch` 仅构建验证不发布。
