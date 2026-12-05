@@ -22,8 +22,10 @@ for arg in "$@"; do
     esac
 done
 if [[ -z "$APK" ]]; then
-    APK=$(ls -1 dist/*.apk 2>/dev/null | sort | tail -1) || true
-    [[ -n "$APK" ]] || { echo "!! dist/ 下没有 APK，先跑 ./scripts/release.sh 或传入 APK 路径"; exit 1; }
+    # 按 mtime 取最新；文件名排序会被旧 v1.0.0+100 骗过。
+    # 只认 armeabi-v7a 包：splits 分包后 dist/ 有四个架构，装错架构 so 不匹配直接闪退
+    APK=$(ls -t dist/*-armeabi-v7a.apk 2>/dev/null | head -1) || true
+    [[ -n "$APK" ]] || { echo "!! dist/ 下没有 armeabi-v7a APK，先跑 ./scripts/release.sh 或传入 APK 路径"; exit 1; }
 fi
 [[ -f "$APK" ]] || { echo "!! 找不到 $APK"; exit 1; }
 

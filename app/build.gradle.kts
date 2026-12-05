@@ -59,6 +59,19 @@ android {
     buildFeatures {
         compose = true
     }
+    // 按架构分包（体积优化）：openhongguo SDK 的 libgojni.so（Go 运行时）压缩后每架构
+    // 2.7~3.1MB，四架构合打单包 16MB；split 后每包仅含本架构 so（v7a 约 7MB）。
+    // 仅 release 任务启用：debug 保持单包，本地模拟器 installDebug/验收流程不受影响。
+    // 产物 app-<abi>-release.apk；发布命名与 R2 latest.json 多架构字段见 scripts/release.sh
+    // 与 .github/workflows/release.yml（ADR 0002）。
+    splits {
+        abi {
+            isEnable = gradle.startParameter.taskNames.any { it.lowercase().contains("releas") }
+            reset()
+            include("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
+            isUniversalApk = false
+        }
+    }
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"

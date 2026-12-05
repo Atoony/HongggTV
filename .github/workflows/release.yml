@@ -42,13 +42,17 @@ jobs:
           chmod +x gradlew
           ./gradlew --no-daemon assembleRelease
 
-      - name: 按发布命名规则产出 dist/
+      - name: 按发布命名规则产出 dist/（按 CPU 架构分包）
         run: |
           VER=$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts | head -1)
           CODE=$(sed -n 's/.*versionCode = \([0-9]*\).*/\1/p' app/build.gradle.kts | head -1)
           SHA=$(git rev-parse --short HEAD)
           mkdir -p dist
-          cp app/build/outputs/apk/release/app-release.apk "dist/hgtv-v${VER}+${CODE}-g${SHA}.apk"
+          # splits.abi 产出 app-<abi>-release.apk，逐个按发布命名规则复制
+          for apk in app/build/outputs/apk/release/app-*-release.apk; do
+            abi=$(basename "$apk" | sed 's/^app-\(.*\)-release\.apk$/\1/')
+            cp "$apk" "dist/hgtv-v${VER}+${CODE}-g${SHA}-${abi}.apk"
+          done
           ls -la dist/
 
       - name: 上传 Release（仅 tag 触发；dispatch 只验证构建）
@@ -57,4 +61,10 @@ jobs:
         with:
           files: dist/*.apk
           body: |
-            Android TV 侧载 APK，minSdk 21。CI 自动构建于 tag ${{ github.ref_name }}。
+            Android TV 侧载 APK，minSdk 21，按 CPU 架构分包（R2 latest.json 分发见 ADR 0002）。CI 自动构建于 tag ${{ github.ref_name }}。
+
+            | 包名后缀 | 适用设备 |
+            |---|---|
+            | `-armeabi-v7a` | 多数电视/盒子（含 BRAVIA 真机） |
+            | `-arm64-v8a` | arm64 电视/盒子 |
+            | `-x86` / `-x86_64` | 模拟器 |
