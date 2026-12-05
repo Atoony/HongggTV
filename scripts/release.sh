@@ -11,7 +11,7 @@ CODE=$(sed -n 's/.*versionCode = \([0-9]*\).*/\1/p' app/build.gradle.kts | head 
 SHA=$(git rev-parse --short HEAD)
 if [[ -n $(git status --porcelain) ]]; then DIRTY="-dirty"; else DIRTY=""; fi
 # 按 CPU 架构分包（splits.abi）：本次产出的包名前缀，实际文件为 *-{abi}.apk 四份
-APK_PREFIX="hgtv-v${VER}+${CODE}-g${SHA}${DIRTY}"
+APK_PREFIX="hggtv-v${VER}+${CODE}-g${SHA}${DIRTY}"
 TAG="v${VER}"
 
 if [[ ! -f keystore/hgtv-release.properties ]]; then

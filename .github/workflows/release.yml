@@ -51,7 +51,7 @@ jobs:
           # splits.abi 产出 app-<abi>-release.apk，逐个按发布命名规则复制
           for apk in app/build/outputs/apk/release/app-*-release.apk; do
             abi=$(basename "$apk" | sed 's/^app-\(.*\)-release\.apk$/\1/')
-            cp "$apk" "dist/hgtv-v${VER}+${CODE}-g${SHA}-${abi}.apk"
+            cp "$apk" "dist/hggtv-v${VER}+${CODE}-g${SHA}-${abi}.apk"
           done
           ls -la dist/
 

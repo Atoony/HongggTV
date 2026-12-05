@@ -33,7 +33,7 @@ echo "== 目标设备 $TV_SERIAL / APK $APK"
 "$ADB" connect "$TV_SERIAL"
 
 if [[ "$BACKUP" == 1 ]]; then
-    BK="dist/hgtv-backup-$(date +%Y%m%d-%H%M%S).ab"
+    BK="dist/hggtv-backup-$(date +%Y%m%d-%H%M%S).ab"
     echo "== 备份 com.hgtv.app → $BK（电视端弹窗：请用遥控器选『备份我的数据』）"
     "$ADB" -s "$TV_SERIAL" backup -f "$BK" com.hgtv.app
     [[ -s "$BK" ]] || { echo "!! 备份文件为空（可能被取消），中止安装"; exit 1; }
