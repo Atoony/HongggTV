@@ -74,6 +74,10 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.hgtv.app.R
+import com.hgtv.app.data.DanmakuAlphaTier
+import com.hgtv.app.data.DanmakuAreaTier
+import com.hgtv.app.data.DanmakuFontTier
+import com.hgtv.app.data.DanmakuSpeedTier
 import com.hgtv.app.data.OpenhongguoSource
 import com.hgtv.app.data.PlayerSettingsStore
 import com.hgtv.app.data.WatchEntry
@@ -87,6 +91,7 @@ import com.hgtv.app.player.PlaybackPreloadCache
 import com.hgtv.app.player.preloadPlayback
 import com.hgtv.app.player.shouldAutoNext
 import com.hgtv.app.ui.DanmakuCanvas
+import com.hgtv.app.ui.DanmakuRenderConfig
 import com.hgtv.app.ui.focusGlow
 import com.hgtv.app.ui.glowBorder
 import com.hgtv.app.ui.theme.Bg
@@ -166,6 +171,17 @@ fun PlayerScreen(
     val speed by settings.speed.collectAsState(initial = PlayerSettingsStore.SPEED_DEFAULT)
     // 弹幕开关：DataStore 持久化（票19 ⑤，默认开）；关闭即卸载画布
     val danmakuOn by settings.danmaku.collectAsState(initial = PlayerSettingsStore.DANMAKU_DEFAULT)
+    // 弹幕渲染四项（票22）：档位持久化，投影为渲染参数即时生效（默认=票19 现状）
+    val danmakuFont by settings.danmakuFont.collectAsState(initial = DanmakuFontTier.DEFAULT)
+    val danmakuAlpha by settings.danmakuAlpha.collectAsState(initial = DanmakuAlphaTier.DEFAULT)
+    val danmakuArea by settings.danmakuArea.collectAsState(initial = DanmakuAreaTier.DEFAULT)
+    val danmakuSpeed by settings.danmakuSpeed.collectAsState(initial = DanmakuSpeedTier.DEFAULT)
+    val danmakuConfig = DanmakuRenderConfig(
+        fontSp = danmakuFont.sp,
+        alphaPct = danmakuAlpha.alphaPct,
+        areaFactor = danmakuArea.factor,
+        crossMs = danmakuSpeed.crossMs,
+    )
     // 当前集弹幕（票19 ⑥：每集 READY 后现拉，换集即弃旧集；0 条静默不挂画布）
     var danmakuItems by remember { mutableStateOf<List<Danmaku>>(emptyList()) }
     var danmakuFetchedFor by remember { mutableStateOf<String?>(null) }
@@ -407,7 +423,7 @@ fun PlayerScreen(
         // 弹幕画布（票19）：挂在视频层之上、OSD/选项栏之下——选集抽屉盖右侧时露出画面
         // 的弹幕继续飘；错误页整页替换时不挂。开关关闭/0 条静默卸载（空态不耗帧循环）。
         if (danmakuOn && error == null && danmakuItems.isNotEmpty()) {
-            DanmakuCanvas(player = player, items = danmakuItems, modifier = Modifier.fillMaxSize())
+            DanmakuCanvas(player = player, items = danmakuItems, config = danmakuConfig, modifier = Modifier.fillMaxSize())
         }
 
         // 态 1 纯净观看：←→ seek ∓10s，400ms 内双击 ←/→ 切上下集（2026-11-19 拍板，← 不再退出）；
@@ -453,19 +469,6 @@ fun PlayerScreen(
             )
         }
 
-        // OSD（第N集 / 正在切换…）
-        osd?.let { text ->
-            Box(
-                Modifier
-                    .align(Alignment.TopStart)
-                    .padding(32.dp)
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(Scrim)
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-            ) {
-                Text(text, color = OnBg, fontSize = 16.sp)
-            }
-        }
         if (buffering && error == null) {
             Box(Modifier.align(Alignment.Center)) {
                 Text("加载中…", color = Dim, fontSize = 14.sp)
@@ -565,7 +568,7 @@ fun PlayerScreen(
             )
         }
 
-        // 态 2' 设置面板（清晰度/倍速挪操作栏后仅剩自动连播）
+        // 态 2' 设置面板（票22 六行重排：自动连播/弹幕/弹幕字号/不透明度/显示区域/速度）
         if (overlay == OverlayState.SETTINGS) {
             val settingsFocus = remember { FocusRequester() }
             // 入口聚焦开关（等帧理由同态 2）
@@ -576,11 +579,61 @@ fun PlayerScreen(
             SettingsPanel(
                 autoNext = autoNext,
                 danmaku = danmakuOn,
+                danmakuFont = danmakuFont,
+                danmakuAlpha = danmakuAlpha,
+                danmakuArea = danmakuArea,
+                danmakuSpeed = danmakuSpeed,
                 initialFocus = settingsFocus,
-                onAutoNext = { v -> scope.launch { settings.setAutoNext(v) } },
-                onDanmaku = { v -> scope.launch { settings.setDanmaku(v) } },
+                onAutoNext = { d ->
+                    val v = stepTier(listOf(false, true), autoNext, d)
+                    scope.launch { settings.setAutoNext(v) }
+                    osd = "自动连播 ${if (v) "开" else "关"}"
+                },
+                onDanmaku = { d ->
+                    // 面板内开关与操作栏 💬 同写同源（DataStore），OSD 文案口径一致；
+                    // 两档也走 stepTier clamp——停在"关"按 ← 不翻转，步进直觉一致
+                    val v = stepTier(listOf(false, true), danmakuOn, d)
+                    scope.launch { settings.setDanmaku(v) }
+                    osd = if (v) "弹幕 开" else "弹幕 关"
+                },
+                onFontStep = { d ->
+                    val t = stepTier(DanmakuFontTier.entries, danmakuFont, d)
+                    scope.launch { settings.setDanmakuFont(t) }
+                    osd = "弹幕字号 ${t.label}"
+                },
+                onAlphaStep = { d ->
+                    val t = stepTier(DanmakuAlphaTier.entries, danmakuAlpha, d)
+                    scope.launch { settings.setDanmakuAlpha(t) }
+                    osd = "弹幕不透明度 ${t.label}"
+                },
+                onAreaStep = { d ->
+                    val t = stepTier(DanmakuAreaTier.entries, danmakuArea, d)
+                    scope.launch { settings.setDanmakuArea(t) }
+                    osd = "显示区域 ${t.label}"
+                },
+                onSpeedStep = { d ->
+                    val t = stepTier(DanmakuSpeedTier.entries, danmakuSpeed, d)
+                    scope.launch { settings.setDanmakuSpeed(t) }
+                    osd = "弹幕速度 ${t.label}"
+                },
                 onClose = { overlay = OverlayState.CONTROLS },
             )
+        }
+
+        // OSD（第N集 / 切换中 / 调档反馈）：组合在设置面板之后——面板全屏 Scrim 会盖住
+        // 底层 OSD，票22 面板内调档的"弹幕字号 标准"式反馈须盖在面板上。行为面：OSD 现
+        // 亦浮于操作栏/弹层之上（原在其下）；OSD 居左上、操作栏贴底、弹层居中，空间不叠
+        osd?.let { text ->
+            Box(
+                Modifier
+                    .align(Alignment.TopStart)
+                    .padding(32.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(Scrim)
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+            ) {
+                Text(text, color = OnBg, fontSize = 16.sp)
+            }
         }
 
         // 错误页：OK=从断点重试 / 返回=回详情
@@ -949,29 +1002,93 @@ private fun ChipOverlay(index: Int, look: ChipLook, modifier: Modifier = Modifie
     }
 }
 
-/** 态 2' 设置：自动连播/弹幕开关（清晰度/倍速 2026-11-07 挪操作栏后剩此两项）。 */
+/** 档位步进（票22）：两端 clamp 不循环，防按过头绕圈；找不到现值（理论不可达）落安全端。 */
+internal fun <T> stepTier(options: List<T>, current: T, delta: Int): T =
+    options[(options.indexOf(current) + delta).coerceIn(0, options.lastIndex)]
+
+/**
+ * 态 2' 设置面板（票22 六行重排）：自动连播/弹幕/弹幕字号/不透明度/显示区域/速度。
+ * 每行 ←/→ 切档即时生效 + OSD；弹幕关闭时渲染四项仍可调（独立偏好，开了就生效）。
+ */
 @Composable
 private fun SettingsPanel(
     autoNext: Boolean,
     danmaku: Boolean,
+    danmakuFont: DanmakuFontTier,
+    danmakuAlpha: DanmakuAlphaTier,
+    danmakuArea: DanmakuAreaTier,
+    danmakuSpeed: DanmakuSpeedTier,
     initialFocus: FocusRequester,
-    onAutoNext: (Boolean) -> Unit,
-    onDanmaku: (Boolean) -> Unit,
+    onAutoNext: (Int) -> Unit,
+    onDanmaku: (Int) -> Unit,
+    onFontStep: (Int) -> Unit,
+    onAlphaStep: (Int) -> Unit,
+    onAreaStep: (Int) -> Unit,
+    onSpeedStep: (Int) -> Unit,
     onClose: () -> Unit,
 ) {
     Column(
         Modifier.fillMaxSize().background(Scrim.copy(alpha = 0.96f)).padding(48.dp),
-        verticalArrangement = Arrangement.spacedBy(24.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Text("设置", color = OnBg, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-        Text("自动连播（${if (autoNext) "开" else "关"}）", color = OnBgVariant, fontSize = 14.sp)
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            ControlButton(if (autoNext) "开" else "关", onClick = { onAutoNext(!autoNext) }, focusRequester = initialFocus)
-        }
-        Text("弹幕（${if (danmaku) "开" else "关"}）", color = OnBgVariant, fontSize = 14.sp)
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            ControlButton(if (danmaku) "开" else "关", onClick = { onDanmaku(!danmaku) })
-        }
+        SettingStepRow("自动连播", listOf("关", "开"), if (autoNext) 1 else 0, onAutoNext, focusRequester = initialFocus)
+        SettingStepRow("弹幕", listOf("关", "开"), if (danmaku) 1 else 0, onDanmaku)
+        SettingStepRow("弹幕字号", DanmakuFontTier.entries.map { it.label }, danmakuFont.ordinal, onFontStep)
+        SettingStepRow("弹幕不透明度", DanmakuAlphaTier.entries.map { it.label }, danmakuAlpha.ordinal, onAlphaStep)
+        SettingStepRow("显示区域", DanmakuAreaTier.entries.map { it.label }, danmakuArea.ordinal, onAreaStep)
+        SettingStepRow("速度", DanmakuSpeedTier.entries.map { it.label }, danmakuSpeed.ordinal, onSpeedStep)
         ControlButton("返回", onClick = onClose)
+    }
+}
+
+/**
+ * 设置档位行（票22）：整行一个焦点单元，←/→（含长按 repeat）按方向步进切档、OK/点击=下一档；
+ * 行内直读全部档位，当前档 Primary 高亮并加 ‹ › 指示可调。
+ */
+@Composable
+private fun SettingStepRow(
+    label: String,
+    options: List<String>,
+    current: Int,
+    onStep: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    focusRequester: FocusRequester? = null,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    val shape = RoundedCornerShape(8.dp)
+    // ⚠️ focusRequester 必须在 clickable（产生 focusable 的地方）之前（项目铁律，见 ControlButton）
+    var m = modifier
+        .fillMaxWidth()
+        .height(44.dp)
+        .focusGlow(focused, shape = shape)
+    if (focusRequester != null) m = m.focusRequester(focusRequester)
+    m = m
+        .clip(shape)
+        .background(if (focused) PrimarySoft else KeySurface, shape)
+        .onPreviewKeyEvent { e ->
+            // KeyDown 只认一次防双跳（同态 1 seek）；repeat 连发=长按连续调档
+            if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+            when (e.key.nativeKeyCode) {
+                KeyEvent.KEYCODE_DPAD_LEFT -> { onStep(-1); true }
+                KeyEvent.KEYCODE_DPAD_RIGHT -> { onStep(1); true }
+                else -> false
+            }
+        }
+        .clickable(interactionSource = interaction, indication = null) { onStep(1) }
+    Row(m.padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, color = OnBg, fontSize = 14.sp)
+        Spacer(Modifier.weight(1f))
+        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            options.forEachIndexed { i, opt ->
+                Text(
+                    if (i == current) "‹ $opt ›" else opt,
+                    color = if (i == current) Primary else OnBgVariant,
+                    fontSize = 14.sp,
+                    fontWeight = if (i == current) FontWeight.SemiBold else FontWeight.Normal,
+                )
+            }
+        }
     }
 }
