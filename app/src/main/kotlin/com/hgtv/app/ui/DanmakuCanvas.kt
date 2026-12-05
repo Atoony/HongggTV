@@ -62,9 +62,11 @@ internal fun DanmakuCanvas(
     modifier: Modifier = Modifier,
 ) {
     // items 即换集信号（PlayerScreen 换集先置空再装新集），引擎随 items 重建、弃旧集；
-    // crossMs 变化（票22 速度档）同样重建——在飞弹幕按新速度从头重排，弃旧进度
+    // crossMs 变化（票22 速度档）同样重建——在飞弹幕按新速度从头重排，弃旧进度。
+    // 票23：喂引擎前做表情码映射（[笑哭]→😂 文本层替换，未知码 logcat 收集）；
+    // 测量/绘制消费映射后文本，emoji advance 由 Paint.measureText 系统字体给出
     val engine = remember(items, config.crossMs) {
-        DanmakuEngine(crossMs = config.crossMs).apply { reset(items, player.currentPosition) }
+        DanmakuEngine(crossMs = config.crossMs).apply { reset(mapDanmakuItems(items), player.currentPosition) }
     }
     var viewport by remember { mutableStateOf(IntSize.Zero) }
     var snapshots by remember { mutableStateOf(emptyList<DanmakuEngine.Snapshot>()) }
