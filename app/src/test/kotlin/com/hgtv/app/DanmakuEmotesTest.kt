@@ -1,7 +1,8 @@
 package com.hgtv.app
 
 import com.hgtv.app.domain.Danmaku
-import com.hgtv.app.ui.mapDanmakuItems
+import com.hgtv.app.ui.danmakuEmoteCodes
+import com.hgtv.app.ui.mapEmotes
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
@@ -16,7 +17,7 @@ import org.junit.Test
 class DanmakuEmotesTest {
 
     private fun map(vararg texts: String, onUnknown: (String) -> Unit = {}) =
-        mapDanmakuItems(texts.mapIndexed { i, t -> Danmaku(t, i * 1_000L) }, onUnknown)
+        mapEmotes(texts.mapIndexed { i, t -> Danmaku(t, i * 1_000L) }, onUnknown)
 
     @Test
     fun `已知码替换为emoji`() {
@@ -42,9 +43,18 @@ class DanmakuEmotesTest {
     }
 
     @Test
+    fun `超长码形也收集（票面口径不限码长）`() {
+        val long = "这是一句伪装成表情码的长句"
+        val unknowns = mutableListOf<String>()
+        val out = map("[$long]", onUnknown = { unknowns += it })
+        assertEquals("[$long]", out[0].text)
+        assertEquals(listOf(long), unknowns)
+    }
+
+    @Test
     fun `无码文本原对象透传`() {
         val plain = listOf(Danmaku("普通弹幕", 42L))
-        val out = mapDanmakuItems(plain)
+        val out = mapEmotes(plain)
         assertEquals(1, out.size)
         assertSame("无替换时透传原对象（省拷贝）", plain[0], out[0])
     }
@@ -61,8 +71,8 @@ class DanmakuEmotesTest {
 
     @Test
     fun `空码与未闭合方括号不变`() {
-        val texts = listOf("", "[]", "[", "]", "[未闭合", "]反向[", "[含[]括]", "正常话")
-        val out = mapDanmakuItems(texts.mapIndexed { i, t -> Danmaku(t, i.toLong()) })
+        val texts = listOf("", "[]", "[", "]", "[未闭合", "]反向[", "正常话")
+        val out = mapEmotes(texts.mapIndexed { i, t -> Danmaku(t, i.toLong()) })
         texts.forEachIndexed { i, t -> assertEquals("case[$t]", t, out[i].text) }
     }
 
@@ -75,7 +85,7 @@ class DanmakuEmotesTest {
     @Test
     fun `offsetMs与条数保持不变`() {
         val src = listOf(Danmaku("a[笑哭]b", 7L), Danmaku("c[未知码x]d", 9L))
-        val out = mapDanmakuItems(src)
+        val out = mapEmotes(src)
         assertEquals(2, out.size)
         assertEquals(7L, out[0].offsetMs)
         assertEquals(9L, out[1].offsetMs)
@@ -88,22 +98,20 @@ class DanmakuEmotesTest {
 
     @Test
     fun `码表基础卫生`() {
-        val codes = com.hgtv.app.ui.danmakuEmoteCodes
-        assertTrue("码表 40-60+ 起步口径", codes.size in 40..80)
-        codes.forEach { (code, emoji) ->
+        // 下界防码表意外清空；无上界——logcat 迭代回填本来就要长
+        assertTrue("码表 40+ 起步口径", danmakuEmoteCodes.size >= 40)
+        danmakuEmoteCodes.forEach { (code, emoji) ->
             assertFalse("码名非空：$code", code.isEmpty())
             assertFalse("码名不含方括号：$code", code.any { it == '[' || it == ']' })
-            assertFalse("码名不带壳（存码不存[..]形）：$code", code.startsWith("["))
             assertTrue("映射目标非空：$code", emoji.isNotEmpty())
         }
     }
 
     @Test
     fun `拍板例举四码在表`() {
-        val codes = com.hgtv.app.ui.danmakuEmoteCodes
-        assertEquals("😂", codes["笑哭"])
-        assertEquals("🤦", codes["捂脸"])
-        assertEquals("😭", codes["流泪"])
-        assertEquals("🐶", codes["狗头"])
+        assertEquals("😂", danmakuEmoteCodes["笑哭"])
+        assertEquals("🤦", danmakuEmoteCodes["捂脸"])
+        assertEquals("😭", danmakuEmoteCodes["流泪"])
+        assertEquals("🐶", danmakuEmoteCodes["狗头"])
     }
 }

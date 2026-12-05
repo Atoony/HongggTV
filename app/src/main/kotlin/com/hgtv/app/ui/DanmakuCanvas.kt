@@ -66,7 +66,7 @@ internal fun DanmakuCanvas(
     // 票23：喂引擎前做表情码映射（[笑哭]→😂 文本层替换，未知码 logcat 收集）；
     // 测量/绘制消费映射后文本，emoji advance 由 Paint.measureText 系统字体给出
     val engine = remember(items, config.crossMs) {
-        DanmakuEngine(crossMs = config.crossMs).apply { reset(mapDanmakuItems(items), player.currentPosition) }
+        DanmakuEngine(crossMs = config.crossMs).apply { reset(mapEmotes(items), player.currentPosition) }
     }
     var viewport by remember { mutableStateOf(IntSize.Zero) }
     var snapshots by remember { mutableStateOf(emptyList<DanmakuEngine.Snapshot>()) }

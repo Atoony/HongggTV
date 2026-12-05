@@ -14,14 +14,14 @@ import com.hgtv.app.domain.Danmaku
  * 供日常 adb logcat 收集真实语料回填码表，迭代收敛。
  */
 
-/** 表情码正则：[..] 形，码内不许出现方括号与换行，长度 1..12（挡正文里的长方括号话）。 */
-private val bracketCode = Regex("""\[([^\[\]\n]{1,12})]""")
+/** 表情码正则：[..] 形，码内不许出现方括号与换行（票面口径：[..] 形即收集，不限码长）。 */
+private val bracketCode = Regex("""\[([^\[\]\n]+)]""")
 
 /** logcat 收集语料的标签（票面钉死，adb logcat -s HgtvDanmaku 即可过滤）。 */
 private const val TAG = "HgtvDanmaku"
 
 /**
- * 首版码表：~65 常见中文弹幕表情码（近义归并到同一 emoji 是有意为之）。
+ * 首版码表：68 常见中文弹幕表情码（近义归并到同一 emoji 是有意为之）。
  * 覆盖口径：Android 12 真机 NotoColorEmoji 全支持的 Unicode 13 以内字形。
  * [送花]/[爱慕]/[爽] 为 2026-12-05 模拟器首轮 logcat 实收语料回填。
  */
@@ -53,11 +53,11 @@ internal val danmakuEmoteCodes: Map<String, String> = linkedMapOf(
 )
 
 /**
- * 弹幕列表的表情码映射（DanmakuCanvas 喂引擎前调用，每集一次）。
+ * 弹幕列表的表情码映射（票面口径 mapEmotes；DanmakuCanvas 喂引擎前调用）。
  * 纯文本替换：命中码表→emoji；未命中→原文保留并经 [onUnknown] 上报码名，
  * 同集同码只报一次（防 logcat 刷屏）；无码条目透传原对象省拷贝。
  */
-internal fun mapDanmakuItems(
+internal fun mapEmotes(
     items: List<Danmaku>,
     onUnknown: (String) -> Unit = ::logUnknownEmote,
 ): List<Danmaku> {
@@ -73,7 +73,13 @@ internal fun mapDanmakuItems(
     }
 }
 
-/** 生产侧未知码上报：日常观看 adb logcat -s HgtvDanmaku 收真实语料回填码表。 */
+/**
+ * 生产侧未知码上报：日常观看 adb logcat -s HgtvDanmaku 收真实语料回填码表。
+ * 进程级去重——映射挂在 remember(items, crossMs) 里，切速度档重建引擎会整批
+ * 重映射，同码整会话只报一条（语料收集只关心"该码存在"，报一次即够）。
+ */
 private fun logUnknownEmote(code: String) {
-    Log.d(TAG, "未知表情码: [$code]")
+    if (reportedUnknowns.add(code)) Log.d(TAG, "未知表情码: [$code]")
 }
+
+private val reportedUnknowns = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
